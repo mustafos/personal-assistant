@@ -27,5 +27,6 @@ data/
 .env
 *.local
 .DS_Store
+*.pkl
 .idea/
 .vscode/

@@ -188,6 +188,12 @@ def test_helpers() -> None:
     assert parse_iso_date("1815-12-10") == date(1815, 12, 10)
 
 
+def test_contact_rejects_a_future_birthday() -> None:
+    future = date(date.today().year + 1, 1, 1)
+    with pytest.raises(ValueError, match="Birthday must not be in the future"):
+        Contact(name="Ada", birthday=future)
+
+
 def test_cli_welcome_lists_commands_and_exits(tmp_path: Path) -> None:
     output = _run(tmp_path, ["exit"])
 
