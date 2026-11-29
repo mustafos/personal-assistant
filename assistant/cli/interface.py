@@ -1,5 +1,6 @@
 """Interactive command-line interface."""
 
+import difflib
 import itertools
 import shlex
 import shutil
@@ -37,17 +38,6 @@ def _rainbow_text(text: str) -> str:
         else:
             parts.append(f"{next(colors)}{char}")
     return "".join(parts) + Style.RESET_ALL
-
-
-def _rainbow_lines(text: str) -> str:
-    colors = itertools.cycle(_RAINBOW_COLORS)
-    styled_lines: list[str] = []
-    for line in text.splitlines():
-        if not line.strip():
-            styled_lines.append(line)
-        else:
-            styled_lines.append(f"{next(colors)}{line}{Style.RESET_ALL}")
-    return "\n".join(styled_lines)
 
 
 def _colorize_row(plain_row: str, *, rainbow: bool = False, color: str = "") -> str:
@@ -152,6 +142,23 @@ def _format_command_entry(
     return rows
 
 
+def _closest_command(name: str, names: list[str]) -> str | None:
+    """Return the closest known command, or None when nothing is close."""
+    matches = difflib.get_close_matches(name.casefold(), names, n=1, cutoff=0.6)
+    return matches[0] if matches else None
+
+
+def _unknown_command_message(typed: str, names: list[str]) -> str:
+    """Tell the user the command is unknown and suggest the nearest one."""
+    suggestion = _closest_command(typed, names)
+    if suggestion is None:
+        return f"Unknown command: '{typed}'. Type 'help' for available commands."
+    return (
+        f"Unknown command: '{typed}'. Did you mean '{suggestion}'? "
+        "Type 'help' for available commands."
+    )
+
+
 class CLI:
     """Read commands from input and print service results.
 
@@ -204,13 +211,12 @@ class CLI:
         self._output("")
         self._output("Type 'help' to show commands again, or 'exit' to quit.")
 
-    def _command_catalog(self) -> str:
-        lines = ["Commands:"]
-        for command in self._commands.list_commands():
-            lines.append(f"  {command.name:<18} {command.description}")
-        lines.append(f"  {'help':<18} Show available commands")
-        lines.append(f"  {'exit':<18} Exit the application (alias: quit)")
-        return "\n".join(lines)
+    def _known_names(self) -> list[str]:
+        return [command.name for command in self._commands.list_commands()] + [
+            "help",
+            "exit",
+            "quit",
+        ]
 
     def _render_book_catalog(self) -> str:
         """Render commands on the left page and assistant notes on the right page."""
@@ -312,9 +318,7 @@ class CLI:
             return False
         command = self._commands.get(name)
         if command is None:
-            self._output(
-                f"Unknown command: '{parts[0]}'. Type 'help' for available commands."
-            )
+            self._output(_unknown_command_message(parts[0], self._known_names()))
             return False
         self._run_command(command, args)
         return False
@@ -338,15 +342,11 @@ class CLI:
             self._output(f"{name}: {description}")
             self._output(f"Usage: {usage}")
             return
-        self._output(
-            f"Unknown command: '{args[0]}'. Type 'help' for available commands."
-        )
+        self._output(_unknown_command_message(args[0], self._known_names()))
 
     def _run_command(self, command: Command, args: list[str]) -> None:
         try:
             result = command.handler(args)
-        except NotImplementedError:
-            self._output("This command is not implemented yet.")
         except LookupError as exc:
             self._output(str(exc) or "The requested item was not found.")
         except ValueError as exc:

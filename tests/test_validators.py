@@ -67,6 +67,8 @@ def test_valid_email_addresses(email):
         "ada@example",  # немає зони з крапкою
         "ada@example.c",  # зона з однієї літери
         "ada smith@example.com",  # пробіл всередині
+        "a..b@example.com",  # дві крапки поспіль у локальній частині
+        "ada@example..com",  # дві крапки поспіль у домені
         "",  # порожній рядок
     ],
 )
