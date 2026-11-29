@@ -4,7 +4,8 @@ import re
 
 PHONE_PATTERN = re.compile(r"\+\d{8,15}")
 EMAIL_PATTERN = re.compile(
-    r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+    r"[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*"
+    r"@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
 )
 
 
@@ -35,7 +36,8 @@ def is_valid_email(value: str) -> bool:
 
     Returns:
         True when ``value`` has a local part, ``@``, a domain, and a
-        top-level label of at least two letters.
+        top-level label of at least two letters. Dots in the local part
+        and the domain must be single, not consecutive.
 
     Raises:
         TypeError: If ``value`` is not a string.

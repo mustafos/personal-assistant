@@ -108,3 +108,46 @@ def test_invalid_commands_and_malformed_input_do_not_crash(tmp_path: Path) -> No
     text = "\n".join(outputs)
     assert "Unknown command: 'unknown-command'" in text
     assert text.endswith("Goodbye.")
+
+
+def test_cli_fixes_from_mentor_review(tmp_path: Path) -> None:
+    future = (date.today() + timedelta(days=1)).isoformat()
+    created = _run_session(
+        tmp_path,
+        [
+            'add-note "Title" "Body" "work,dev" urgent',
+            'add-note "Comma" "text" "school,python"',
+            'add-contact "Ada Lovelace" "+44 20 7946 0991, +15550100" '
+            'ada@example.com "London" 1815-12-10',
+            "exit",
+        ],
+    )
+    created_text = "\n".join(created)
+    assert "tags=[work, dev, urgent]" in created_text
+    assert "tags=[school, python]" in created_text
+    assert "phones=+44 20 7946 0991, +15550100" in created_text
+    contact_id = _extract_id(created, "Contact added:")
+
+    checked = _run_session(
+        tmp_path,
+        [
+            f"update-contact {contact_id} name clear",
+            f"update-contact {contact_id} hobby value",
+            f'update-contact {contact_id} phone "+44 20 7946 0991, +380671234567"',
+            f'add-contact "Future" "" "" "" {future}',
+            'add-contact "Dots" "+15550100" a..b@example.com',
+            "add-contac",
+            "list-contacts",
+            "exit",
+        ],
+    )
+    checked_text = "\n".join(checked)
+    usage = "Usage: update-contact <id> <name|phone|email|address|birthday> <value>"
+    assert "Contact name cannot be cleared." in checked_text
+    assert usage in checked_text
+    assert "Birthday must not be in the future." in checked_text
+    assert "Invalid email address: 'a..b@example.com'." in checked_text
+    assert "Did you mean 'add-contact'?" in checked_text
+    assert "phones=+44 20 7946 0991, +380671234567" in checked_text
+    assert "name=Ada Lovelace" in checked_text
+    assert "name=clear" not in checked_text
