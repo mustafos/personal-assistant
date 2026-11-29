@@ -15,7 +15,12 @@ from assistant.models.note import Note
 from assistant.services.birthday_service import BirthdayService
 from assistant.services.contact_service import ContactService
 from assistant.services.note_service import NoteService
-from assistant.utils.helpers import normalize_whitespace
+from assistant.utils.helpers import normalize_whitespace, parse_iso_date
+
+_ADD_CONTACT_USAGE = "Usage: add-contact <name> [phones] [email] [address] [birthday]"
+_UPDATE_CONTACT_USAGE = (
+    "Usage: update-contact <id> <name|phone|email|address|birthday> <value>"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +63,28 @@ class CommandRegistry:
 
 def _parse_birthday(raw: str) -> date:
     """Parse the date of birth in the YYYY-MM-DD format."""
-    return date.fromisoformat(raw.strip())
+    return parse_iso_date(raw.strip())
+
+
+def _parse_phones(raw: str) -> list[PhoneNumber]:
+    """Split a comma-separated phone list into phone numbers."""
+    phones = [PhoneNumber(part) for part in raw.split(",") if part.strip()]
+    if not phones:
+        raise ValueError("Phone number must not be empty.")
+    return phones
+
+
+def _parse_tags(parts: list[str]) -> list[str]:
+    """Split every tag argument on commas and drop duplicates."""
+    tags: list[str] = []
+    for raw in parts:
+        for part in raw.split(","):
+            if not part.strip():
+                continue
+            cleaned_tag = normalize_label(part, field_name="Tag")
+            if all(existing.casefold() != cleaned_tag.casefold() for existing in tags):
+                tags.append(cleaned_tag)
+    return tags
 
 
 def _format_contact(contact: Contact) -> str:
@@ -80,11 +106,7 @@ def _format_note(note: Note) -> str:
 
 
 class CommandHandler:
-    """Scaffold for CLI commands.
-
-    The constructor keeps the services that a future handler will call.
-    Methods below only check that the command line has the expected shape.
-    """
+    """Run contact, note, and birthday commands against the injected services."""
 
     def __init__(
         self,
@@ -92,7 +114,7 @@ class CommandHandler:
         notes: NoteService,
         birthdays: BirthdayService,
     ) -> None:
-        """Keep the services reserved for command implementations.
+        """Keep the services used by the command methods.
 
         Args:
             contacts: Contact operations. Use ``Contact.id`` when calling them.
@@ -104,17 +126,17 @@ class CommandHandler:
         self._birthdays = birthdays
 
     def add_contact(self, args: list[str]) -> str:
-        """Add a contact: add-contact <name> [phone] [email] [address] [birthday]."""
+        """Add a contact: add-contact <name> [phones] [email] [address] [birthday]."""
         if not args:
-            return "Usage: add-contact <name> [phone] [email] [address] [birthday]"
+            return _ADD_CONTACT_USAGE
 
         name = normalize_whitespace(args[0])
         if not name:
-            return "Usage: add-contact <name> [phone] [email] [address] [birthday]"
+            return _ADD_CONTACT_USAGE
 
         phones: list[PhoneNumber] = []
         if len(args) >= 2 and args[1].strip():
-            phones.append(PhoneNumber(args[1]))
+            phones = _parse_phones(args[1])
 
         email: EmailAddress | None = None
         if len(args) >= 3 and args[2].strip():
@@ -174,9 +196,7 @@ class CommandHandler:
     def update_contact(self, args: list[str]) -> str:
         """Update one contact field by UUID."""
         if len(args) < 3:
-            return (
-                "Usage: update-contact <id> <name|phone|email|address|birthday> <value>"
-            )
+            return _UPDATE_CONTACT_USAGE
 
         try:
             contact_id = UUID(args[0])
@@ -186,7 +206,7 @@ class CommandHandler:
         field_name = args[1].casefold()
         raw_value = " ".join(args[2:])
         if not raw_value.strip():
-            return "Usage: update-contact <id> <name|phone|email|birthday> <value>"
+            return _UPDATE_CONTACT_USAGE
 
         current = self._contacts.get_contact(contact_id)
         if current is None:
@@ -200,17 +220,21 @@ class CommandHandler:
         is_clear = raw_value.strip().casefold() == "clear"
 
         if field_name == "name":
+            if is_clear:
+                return "Contact name cannot be cleared."
             name = normalize_whitespace(raw_value)
+            if not name:
+                return _UPDATE_CONTACT_USAGE
         elif field_name == "address":
             address = "" if is_clear else normalize_whitespace(raw_value)
         elif field_name == "phone":
-            phones = [] if is_clear else [PhoneNumber(raw_value)]
+            phones = [] if is_clear else _parse_phones(raw_value)
         elif field_name == "email":
             email = None if is_clear else EmailAddress(raw_value)
         elif field_name == "birthday":
             birthday = None if is_clear else _parse_birthday(raw_value)
         else:
-            return "Usage: update-contact <id> <name|phone|email|birthday> <value>"
+            return _UPDATE_CONTACT_USAGE
 
         updated = Contact(
             name=name,
@@ -244,15 +268,7 @@ class CommandHandler:
 
         content = args[1] if len(args) >= 2 else ""
 
-        tags: list[str] = []
-        if len(args) >= 3 and args[2].strip():
-            raw_tags = args[2:] if len(args) > 3 else args[2].split(",")
-            for part in raw_tags:
-                cleaned_tag = normalize_label(part, field_name="Tag")
-                if all(
-                    existing.casefold() != cleaned_tag.casefold() for existing in tags
-                ):
-                    tags.append(cleaned_tag)
+        tags = _parse_tags(args[2:]) if len(args) >= 3 else []
 
         note = Note(
             title=title,
@@ -328,16 +344,7 @@ class CommandHandler:
         elif field_name == "content":
             content = raw_value
         elif field_name == "tags":
-            new_tags: list[str] = []
-            for part in raw_value.split(","):
-                if part.strip():
-                    cleaned_tag = normalize_label(part, field_name="Tag")
-                    if all(
-                        existing.casefold() != cleaned_tag.casefold()
-                        for existing in new_tags
-                    ):
-                        new_tags.append(cleaned_tag)
-            tags = new_tags
+            tags = _parse_tags(args[2:])
         else:
             return "Usage: update-note <id> <title|content|tags> <value>"
 
@@ -436,7 +443,7 @@ def build_registry(handler: CommandHandler) -> CommandRegistry:
         (
             "add-contact",
             "Add a contact",
-            "add-contact <name> [phone] [email] [address] [birthday]",
+            "add-contact <name> [phones] [email] [address] [birthday]",
             handler.add_contact,
         ),
         ("list-contacts", "List all contacts", "list-contacts", handler.list_contacts),

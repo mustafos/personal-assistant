@@ -48,11 +48,13 @@ birthdays
 birthdays 14
 ```
 
-`add-contact` takes the name, then an optional phone, email, address, and
-birthday (`YYYY-MM-DD`). Quote values that contain spaces. A phone must be a
-leading `+` and 8 to 15 digits. Spaces and hyphens are allowed.
-`ada@example.com` is a valid email. An invalid phone or email is rejected and
-is not saved.
+`add-contact` takes the name, then optional phones, email, address, and
+birthday (`YYYY-MM-DD`). Separate several phones with commas. Quote values
+that contain spaces. A phone must be a leading `+` and 8 to 15 digits.
+Spaces and hyphens are allowed. `ada@example.com` is a valid email. Two dots
+in a row are not. An invalid phone or email is rejected and is not saved.
+A birthday cannot be a future date. `clear` removes an optional field.
+The contact name cannot be cleared.
 
 `search-contacts` matches part of the name, address, phone, or email, ignoring
 case. A digit-only query also matches the digits of a phone number.
