@@ -34,9 +34,8 @@ def normalize_label(value: str, *, field_name: str, allow_empty: bool = False) -
 class PhoneNumber:
     """A phone number stored as trimmed text.
 
-    This value object does not check the phone format. Call
-    ``assistant.utils.validators.is_valid_phone`` before constructing it
-    once that rule exists.
+    This value object stores the text. ``ContactService`` checks the format
+    with ``assistant.utils.validators.is_valid_phone`` before saving.
     """
 
     value: str
@@ -55,8 +54,8 @@ class PhoneNumber:
 class EmailAddress:
     """An email address stored as trimmed text.
 
-    Format checking is intentionally left to
-    ``assistant.utils.validators.is_valid_email``.
+    This value object stores the text. ``ContactService`` checks the format
+    with ``assistant.utils.validators.is_valid_email`` before saving.
     """
 
     value: str

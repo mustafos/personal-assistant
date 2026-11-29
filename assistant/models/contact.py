@@ -40,6 +40,8 @@ class Contact:
             raise TypeError("Email must be an EmailAddress or None.")
         if self.birthday is not None and not isinstance(self.birthday, date):
             raise TypeError("Birthday must be a datetime.date or None.")
+        if self.birthday is not None and self.birthday > date.today():
+            raise ValueError("Birthday must not be in the future.")
         if not isinstance(self.id, UUID):
             raise TypeError("Contact id must be a UUID.")
 
